@@ -1,16 +1,186 @@
-// Loads the Go WebAssembly module, which defines globalThis.anonfb.
-// All cryptography happens inside the module; this file only drives the page.
+// The Participant page: sign-in, enrollment, the open round and the anonymous
+// submission. All cryptography runs in the Go WebAssembly module
+// (globalThis.anonfb); this file makes the requests and drives the page. It
+// writes nothing to localStorage or IndexedDB.
 "use strict";
 
-(async () => {
-  const status = document.getElementById("status");
-  try {
+(() => {
+  const CLIENT_ID = "apocm-participant";
+  const API = {
+    enroll: "/api/enroll/v1/me",
+    key: "/api/enroll/v1/me/key",
+    open: "/api/rounds/v1/rounds/open",
+    submit: (rid) => `/api/submit/v1/rounds/${encodeURIComponent(rid)}/feedback`,
+  };
+  // What the services' error codes mean to a Participant.
+  const MESSAGES = {
+    round_open: "Enrollment is closed while a round is open. Come back after it closes.",
+    round_not_open: "The round is not open any more.",
+    duplicate: "This item was already received.",
+    invalid_signature: "The server could not verify the signature.",
+    invalid_header: "The item names another round or round key.",
+    invalid_size: "The item has the wrong size.",
+  };
+  const MAX = 2047;
+  const $ = (id) => document.getElementById(id);
+
+  let tokens = null; // {access, id} from Keycloak, in memory only
+  let roundText = null; // the open round, as round-service sent it
+  let pending = null; // a prepared item whose POST failed, to send again
+
+  // show reveals one section, or none, and sets the status line.
+  function show(section, status = "") {
+    for (const s of ["signed-out", "enroll", "write", "sent", "retry"]) $(s).hidden = s !== section;
+    $("status").textContent = status;
+    $("sign-out").hidden = tokens === null;
+  }
+
+  // loadModule starts the WebAssembly module, which sets globalThis.anonfb.
+  async function loadModule() {
     const go = new Go();
     const { instance } = await WebAssembly.instantiateStreaming(fetch("app.wasm"), go.importObject);
     go.run(instance);
-    status.textContent = `Ready (crypto module ${globalThis.anonfb.version}).`;
-  } catch (err) {
-    status.textContent = "Could not load the crypto module.";
-    console.error(err);
   }
+
+  // authed sends a request with the access token to enrollment or round.
+  const authed = (path, method = "GET") =>
+    fetch(path, { method, headers: { Authorization: `Bearer ${tokens.access}` }, cache: "no-store" });
+
+  // problem turns a failed answer into a sentence.
+  async function problem(resp) {
+    let code = "";
+    try {
+      code = (await resp.json()).code || "";
+    } catch {
+      // not JSON: the status says enough
+    }
+    return MESSAGES[code] || `The server answered ${resp.status}${code ? ` (${code})` : ""}.`;
+  }
+
+  // load fetches the key and the open round, the login's two calls (D27),
+  // and shows what the Participant can do next.
+  async function load() {
+    show(null, "Fetching your key and the open round…");
+    const [key, round] = await Promise.all([authed(API.key), authed(API.open)]);
+    if (key.status === 401 || round.status === 401) {
+      await OIDC.signIn(CLIENT_ID);
+      return;
+    }
+    if (key.status === 404) {
+      if (round.ok) show(null, MESSAGES.round_open);
+      else show("enroll");
+      return;
+    }
+    if (!key.ok) throw new Error(await problem(key));
+    const held = anonfb.holdKey(await key.text());
+    if (held.error) throw new Error(held.error);
+    if (round.status === 404) {
+      show(null, "You are enrolled. No round is open now.");
+      return;
+    }
+    if (!round.ok) throw new Error(await problem(round));
+    roundText = await round.text();
+    const check = anonfb.checkRound(roundText);
+    if (check.error) {
+      show(null, check.error);
+      return;
+    }
+    $("closes-at").textContent = new Date(JSON.parse(roundText).closes_at).toLocaleString();
+    $("ring-size").textContent = String(check.ringSize);
+    $("fingerprint").textContent = check.fingerprint;
+    show("write");
+  }
+
+  // enroll asks enrollment-service for a key pair (enrollment steps 2 to 4).
+  async function enroll() {
+    show(null, "Enrolling…");
+    const resp = await authed(API.enroll, "POST");
+    if (resp.status !== 201) {
+      show("enroll", await problem(resp));
+      return;
+    }
+    await load();
+  }
+
+  // send prepares the item in the module and posts it (client steps 1 to 7).
+  async function send() {
+    const out = anonfb.prepareSubmission(roundText, $("message").value);
+    if (out.error) {
+      $("status").textContent = out.error;
+      return;
+    }
+    $("message").value = "";
+    count();
+    pending = out;
+    await post();
+  }
+
+  // post sends the pending item with no token and no cookie, then checks the
+  // receipt in the answer against the one computed here.
+  async function post() {
+    show(null, "Sending…");
+    let resp;
+    try {
+      resp = await fetch(API.submit(JSON.parse(roundText).rid), {
+        method: "POST",
+        credentials: "omit",
+        cache: "no-store",
+        headers: { "Content-Type": "application/json" },
+        body: pending.request,
+      });
+    } catch {
+      show("retry", "The server could not be reached.");
+      return;
+    }
+    if (resp.status !== 202) {
+      pending = null;
+      show(null, await problem(resp));
+      return;
+    }
+    const answer = await resp.json();
+    $("receipt").textContent = pending.receiptHex;
+    $("receipt-warning").hidden = answer.receipt === pending.receipt;
+    pending = null;
+    show("sent");
+  }
+
+  // count shows how much of the message is left, and whether it can be sent.
+  function count() {
+    const text = $("message").value;
+    const ascii = /^[\x20-\x7e\n]*$/.test(text);
+    $("count").textContent = ascii
+      ? `${text.length} / ${MAX}`
+      : "Only printable ASCII characters and line breaks can be sent.";
+    $("send").disabled = !ascii || text.length === 0;
+  }
+
+  // run calls an action and shows its failure in the status line.
+  const run = (action) => () =>
+    action().catch((err) => {
+      $("status").textContent = err.message;
+      console.error(err);
+    });
+
+  async function main() {
+    $("sign-in").addEventListener("click", run(() => OIDC.signIn(CLIENT_ID)));
+    $("sign-out").addEventListener("click", () => OIDC.signOut(CLIENT_ID, tokens && tokens.id));
+    $("enroll-button").addEventListener("click", run(enroll));
+    $("feedback-form").addEventListener("submit", (event) => {
+      event.preventDefault();
+      run(send)();
+    });
+    $("again").addEventListener("click", run(load));
+    $("retry-button").addEventListener("click", run(post));
+    $("message").addEventListener("input", count);
+    count();
+    await loadModule();
+    tokens = await OIDC.finish(CLIENT_ID);
+    if (tokens === null) {
+      show("signed-out");
+      return;
+    }
+    await load();
+  }
+
+  run(main)();
 })();

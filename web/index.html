@@ -8,10 +8,64 @@
 </head>
 <body>
   <main>
-    <h1>Send anonymous feedback</h1>
-    <p id="status">Loading…</p>
+    <header>
+      <h1>Send anonymous feedback</h1>
+      <button id="sign-out" type="button" hidden>Sign out</button>
+    </header>
+    <p id="status" role="status">Loading…</p>
+
+    <section id="signed-out" hidden>
+      <p>Sign in with your work account. It is used only to fetch your signing
+        key and the open round: the feedback itself is sent with no account,
+        token or cookie, and is signed so that it proves only that it comes
+        from one of the round's participants.</p>
+      <button id="sign-in" type="button">Sign in</button>
+    </section>
+
+    <section id="enroll" hidden>
+      <h2>Enroll</h2>
+      <p>To take part in feedback rounds you need a signing key. Enrolling
+        creates it; you do it once. Rounds created before you enroll do not
+        include you.</p>
+      <button id="enroll-button" type="button">Enroll</button>
+    </section>
+
+    <section id="write" hidden>
+      <h2>The open round</h2>
+      <dl>
+        <dt>Closes</dt><dd id="closes-at"></dd>
+        <dt>Participants in the ring</dt><dd id="ring-size"></dd>
+        <dt>Round key fingerprint</dt><dd><code id="fingerprint"></code></dd>
+      </dl>
+      <p class="hint">Compare the fingerprint with the one your Evaluator
+        shared. If they differ, someone else could read your feedback: do not
+        send it.</p>
+      <form id="feedback-form">
+        <label for="message">Your feedback: printable ASCII characters and
+          line breaks, up to 2047 characters</label>
+        <textarea id="message" maxlength="2047" rows="12" required></textarea>
+        <p id="count" class="hint">0 / 2047</p>
+        <button id="send" type="submit">Encrypt, sign and send</button>
+      </form>
+    </section>
+
+    <section id="sent" hidden>
+      <h2>Sent</h2>
+      <p>Your feedback was accepted. Its receipt identifies the item, not you:</p>
+      <p><code id="receipt"></code></p>
+      <p id="receipt-warning" class="warning" hidden>The receipt in the
+        server's answer differs from the one computed here. Report this to
+        your Evaluator.</p>
+      <button id="again" type="button">Send another item</button>
+    </section>
+
+    <section id="retry" hidden>
+      <p>The item is encrypted and signed, but it could not be sent.</p>
+      <button id="retry-button" type="button">Try to send it again</button>
+    </section>
   </main>
   <script src="wasm_exec.js"></script>
+  <script src="oidc.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
