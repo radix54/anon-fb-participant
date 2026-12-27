@@ -19,7 +19,8 @@ import (
 // errNoKey means no key is held: the last one signed already, or none came.
 var errNoKey = errors.New("participant: no key is loaded, sign in again")
 
-// held is the Participant's key from holdKey until the next signature. It
+// held is the Participant's key from holdKey until the next signature, or
+// until forgetKey. It
 // lives in this module's memory only, never in the page's storage
 // (enrollment step 6).
 var held participant.Key
@@ -28,6 +29,7 @@ func main() {
 	js.Global().Set("anonfb", js.ValueOf(map[string]any{
 		"version":           "0.1.0",
 		"holdKey":           js.FuncOf(holdKey),
+		"forgetKey":         js.FuncOf(forgetKey),
 		"checkRound":        js.FuncOf(checkRound),
 		"prepareSubmission": js.FuncOf(prepareSubmission),
 	}))
@@ -48,6 +50,12 @@ func holdKey(_ js.Value, args []js.Value) any {
 	}
 	held.Erase()
 	held = k
+	return map[string]any{}
+}
+
+// forgetKey() erases the held key, after the Participant left. It returns {}.
+func forgetKey(js.Value, []js.Value) any {
+	held.Erase()
 	return map[string]any{}
 }
 

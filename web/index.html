@@ -12,6 +12,8 @@
       <h1>Send anonymous feedback</h1>
       <button id="sign-out" type="button" hidden>Sign out</button>
     </header>
+    <p class="hint">Anyone can follow the rounds and the number of items sent in
+      the <a href="https://viewer.localhost/">public database</a>.</p>
     <p id="status" role="status">Loading…</p>
 
     <section id="signed-out" hidden>
@@ -51,12 +53,23 @@
 
     <section id="sent" hidden>
       <h2>Sent</h2>
-      <p>Your feedback was accepted. Its receipt identifies the item, not you:</p>
+      <p>Your feedback is stored. Its receipt identifies the item, not you:</p>
       <p><code id="receipt"></code></p>
+      <p class="hint">Signatures are checked when the round closes. If the round
+        is published, this receipt appears in the
+        <a href="https://viewer.localhost/">public database</a>.</p>
       <p id="receipt-warning" class="warning" hidden>The receipt in the
         server's answer differs from the one computed here. Report this to
         your Evaluator.</p>
       <button id="again" type="button">Send another item</button>
+    </section>
+
+    <section id="leave" hidden>
+      <h2>Leave</h2>
+      <p>Leaving deletes your signing key: you cannot send feedback until you
+        enroll again, and only rounds created after that include you. You cannot
+        leave while a round is open.</p>
+      <button id="leave-button" type="button">Leave</button>
     </section>
 
     <section id="retry" hidden>

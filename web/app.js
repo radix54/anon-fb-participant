@@ -1,5 +1,5 @@
-// The Participant page: sign-in, enrollment, the open round and the anonymous
-// submission. All cryptography runs in the Go WebAssembly module
+// The Participant page: sign-in, enrolling and leaving, the open round and the
+// anonymous submission. All cryptography runs in the Go WebAssembly module
 // (globalThis.anonfb); this file makes the requests and drives the page. It
 // writes nothing to localStorage or IndexedDB.
 "use strict";
@@ -14,10 +14,9 @@
   };
   // What the services' error codes mean to a Participant.
   const MESSAGES = {
-    round_open: "Enrollment is closed while a round is open. Come back after it closes.",
+    round_open: "You cannot enroll or leave while a round is open. Come back after it closes.",
     round_not_open: "The round is not open any more.",
     duplicate: "This item was already received.",
-    invalid_signature: "The server could not verify the signature.",
     invalid_header: "The item names another round or round key.",
     invalid_size: "The item has the wrong size.",
   };
@@ -30,7 +29,7 @@
 
   // show reveals one section, or none, and sets the status line.
   function show(section, status = "") {
-    for (const s of ["signed-out", "enroll", "write", "sent", "retry"]) $(s).hidden = s !== section;
+    for (const s of ["signed-out", "enroll", "leave", "write", "sent", "retry"]) $(s).hidden = s !== section;
     $("status").textContent = status;
     $("sign-out").hidden = tokens === null;
   }
@@ -75,7 +74,7 @@
     const held = anonfb.holdKey(await key.text());
     if (held.error) throw new Error(held.error);
     if (round.status === 404) {
-      show(null, "You are enrolled. No round is open now.");
+      show("leave", "You are enrolled. No round is open now.");
       return;
     }
     if (!round.ok) throw new Error(await problem(round));
@@ -100,6 +99,19 @@
       return;
     }
     await load();
+  }
+
+  // leave deletes the key pair, after the Participant confirms it.
+  async function leave() {
+    if (!confirm("Delete your signing key and leave?")) return;
+    show(null, "Leaving…");
+    const resp = await authed(API.enroll, "DELETE");
+    if (resp.status !== 204) {
+      show("leave", await problem(resp));
+      return;
+    }
+    anonfb.forgetKey();
+    show("enroll", "You left. Your signing key is deleted.");
   }
 
   // send prepares the item in the module and posts it (client steps 1 to 7).
@@ -165,6 +177,7 @@
     $("sign-in").addEventListener("click", run(() => OIDC.signIn(CLIENT_ID)));
     $("sign-out").addEventListener("click", () => OIDC.signOut(CLIENT_ID, tokens && tokens.id));
     $("enroll-button").addEventListener("click", run(enroll));
+    $("leave-button").addEventListener("click", run(leave));
     $("feedback-form").addEventListener("submit", (event) => {
       event.preventDefault();
       run(send)();

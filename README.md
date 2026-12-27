@@ -16,7 +16,9 @@ no decryption code (D13). It is served from its own origin, `participant.localho
    Keycloak, client `apocm-participant`. The tokens stay in the page's memory.
 2. Login: two authenticated calls (D27), `GET /api/enroll/v1/me/key` and
    `GET /api/rounds/v1/rounds/open`. Without a key the page offers
-   `POST /api/enroll/v1/me`, which is refused while a round is open (D5).
+   `POST /api/enroll/v1/me`. With a key and no open round it offers to leave:
+   `DELETE /api/enroll/v1/me` deletes the key pair, and the module forgets its
+   copy. Both are refused while a round is open (D5).
 3. Before the Participant writes, the module checks the round: the ring has at
    least R_MIN = 10 members, compiled in (client step 1), and holds the
    Participant's key. The page shows the ring size, the closing time and the
@@ -25,7 +27,10 @@ no decryption code (D13). It is served from its own origin, `participant.localho
    over the ring with the round's link scope, and returns the request body.
 5. The page posts it to `POST /api/submit/v1/rounds/{rid}/feedback` with no
    token and no cookie (`credentials: "omit"`), then compares the receipt in
-   the answer with the one the module computed, and shows it.
+   the answer with the one the module computed, and shows it. The receipt says
+   the item is stored, not that it is valid: signatures are checked when the
+   round closes. If the round is published, anyone can find the receipt in the
+   public database, at `https://viewer.localhost`.
 
 ## WebAssembly API
 
@@ -35,6 +40,7 @@ exactly as the services sent them. A failure returns `{error}`.
 | Function | Returns |
 | --- | --- |
 | `holdKey(keyJSON)` | `{}`. Keeps the key from the enrollment answer in the module |
+| `forgetKey()` | `{}`. Erases the held key, after the Participant left |
 | `checkRound(roundJSON)` | `{fingerprint, ringSize}`: client step 1, before writing |
 | `prepareSubmission(roundJSON, message)` | `{request, receipt, receiptHex}`: the body to post and the receipt to expect |
 

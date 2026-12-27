@@ -53,6 +53,20 @@ func TestSubmissionFlow(t *testing.T) {
 	}
 }
 
+// TestForgetKey checks that nothing can be signed after the Participant left.
+func TestForgetKey(t *testing.T) {
+	keyJSON, roundJSON := fixture(t, true)
+	if out := call(holdKey, keyJSON); out["error"] != nil {
+		t.Fatal(out["error"])
+	}
+	if out := call(forgetKey); out["error"] != nil {
+		t.Fatal(out["error"])
+	}
+	if out := call(prepareSubmission, roundJSON, "After leaving."); out["error"] != errNoKey.Error() {
+		t.Fatalf("a submission after forgetKey: %v", out)
+	}
+}
+
 // TestRefusals checks that bad input comes back as {error}, never as a
 // panic, and that a refused submission keeps the key for the next attempt.
 func TestRefusals(t *testing.T) {
