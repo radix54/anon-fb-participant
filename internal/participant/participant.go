@@ -1,18 +1,14 @@
-// Package participant is the Participant app's cryptography: client steps 1
-// to 7 of the feedback submission, between the two authenticated calls of the
-// login and the anonymous POST. It is plain Go, tested natively; cmd/wasm
-// compiles it to WebAssembly for the page. It encrypts and signs, and holds
-// no decryption code (D13).
+// Package participant is the Participant app's cryptography: everything between
+// the two authenticated calls of the login and the anonymous POST. It is plain
+// Go, tested natively; cmd/wasm compiles it to WebAssembly for the page. It
+// encrypts and signs, and holds no decryption code.
 package participant
 
 import (
 	"crypto/mlkem"
-	"encoding/hex"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
-	"strings"
-	"time"
 	"uuid"
 
 	protocol "github.com/radix54/anon-fb-protocol"
@@ -22,19 +18,18 @@ import (
 	"github.com/radix54/crypto-lrs/lsag"
 )
 
-// RMin is the smallest ring this client signs over (D6, D16). It is compiled
-// in, so a server that shrinks the ring cannot make a Participant sign where
-// they would hide among too few others (client step 1).
+// RMin is the smallest ring this client signs over. It is compiled in, so a
+// server that shrinks the ring cannot make a Participant sign where they would
+// hide among too few others (SR1).
 const RMin = 10
 
-// Errors of the checks in client steps 1 and 2. Their messages are shown to
-// the Participant as they are.
+// Errors of the checks before a signature. The page shows their messages.
 var (
 	ErrKey          = errors.New("participant: the key from the server is malformed")
 	ErrRound        = errors.New("participant: the round from the server is malformed")
 	ErrNotOpen      = errors.New("participant: the round is not open")
 	ErrRingTooSmall = fmt.Errorf("participant: the round's ring has fewer than %d members, too few to hide among", RMin)
-	ErrNotInRing    = errors.New("participant: your key is not in this round's ring: you enrolled after the round was created")
+	ErrNotInRing    = errors.New("participant: your key is not in this round's ring, so you cannot take part in it")
 )
 
 // Key is the Participant's LSAG key pair (pk_i, x_i), as enrollment-service
@@ -59,8 +54,7 @@ func ParseKey(body []byte) (Key, error) {
 	return Key{PublicKey: r.PublicKey, SecretKey: r.SecretKey}, nil
 }
 
-// Erase overwrites the secret key and forgets it (enrollment step 6). Go may
-// have copied the bytes before, so this is best effort.
+// Erase overwrites the secret key and forgets it. Go may have copied the bytes before, so this is best effort.
 func (k *Key) Erase() {
 	clear(k.SecretKey)
 	k.SecretKey = nil
@@ -69,14 +63,13 @@ func (k *Key) Erase() {
 // Round is the open round, as this client uses it.
 type Round struct {
 	ID           uuid.UUID
-	ClosesAt     time.Time
 	EvaluatorKey []byte   // pk_E
 	Ring         lrs.Ring // in canonical order, duplicates removed
 }
 
-// ParseRound reads the body of GET /api/rounds/v1/rounds/open and runs the
-// round's part of client step 1: the round is open, pk_E is an ML-KEM-1024
-// key, and the ring has at least RMin distinct members.
+// ParseRound reads the body of GET /api/rounds/v1/rounds/open and checks that
+// the round is open, that pk_E is an ML-KEM-1024 key, and that the ring has at
+// least RMin distinct members.
 func ParseRound(body []byte) (Round, error) {
 	var r protocol.RoundInfo
 	if err := json.Unmarshal(body, &r, json.RejectUnknownMembers(true)); err != nil {
@@ -102,11 +95,10 @@ func ParseRound(body []byte) (Round, error) {
 	if ring.Len() < RMin {
 		return Round{}, ErrRingTooSmall
 	}
-	return Round{ID: id, ClosesAt: r.ClosesAt, EvaluatorKey: r.EvaluatorKey, Ring: ring}, nil
+	return Round{ID: id, EvaluatorKey: r.EvaluatorKey, Ring: ring}, nil
 }
 
-// Signer returns the position of k's public key in the round's ring, the
-// key's part of client step 1.
+// Signer returns the position of k's public key in the round's ring.
 func (r Round) Signer(k Key) (int, error) {
 	i := r.Ring.Index(k.PublicKey)
 	if i < 0 {
@@ -115,21 +107,7 @@ func (r Round) Signer(k Key) (int, error) {
 	return i, nil
 }
 
-// Fingerprint returns the round key's fingerprint as people compare it: the
-// first 16 bytes of H(pk_E) as 8 groups of 4 hex digits. It is computed from
-// the pk_E the item is encrypted to, so a Participant who checks it against
-// the one the Evaluator shared knows that only the Evaluator can read them.
-func (r Round) Fingerprint() string {
-	h := protocol.PKEHash(r.EvaluatorKey)
-	groups := make([]string, 8)
-	for i := range groups {
-		groups[i] = hex.EncodeToString(h[2*i : 2*i+2])
-	}
-	return strings.Join(groups, " ")
-}
-
-// Prepare builds the submission of message m to round r with key k: client
-// steps 1 to 6. It checks the key and the message, pads, encrypts to pk_E
+// Prepare builds the submission of message m to round r with key k. It checks the key and the message, pads, encrypts to pk_E
 // under the round's header and signs over the ring in the round's link scope.
 func Prepare(r Round, k Key, m []byte) (protocol.SubmitRequest, error) {
 	return prepare(r, k, m, kem.Seal)
@@ -181,7 +159,7 @@ func prepare(r Round, k Key, m []byte, seal sealFunc) (protocol.SubmitRequest, e
 }
 
 // Receipt returns the receipt d that submission-service must answer with:
-// SHA3-256("apocm/digest/v1" ‖ c ‖ σ) (client step 7).
+// SHA3-256("apocm/digest/v1" ‖ c ‖ σ).
 func Receipt(s protocol.SubmitRequest) []byte {
 	d := protocol.Receipt(s.Envelope, s.Signature)
 	return d[:]

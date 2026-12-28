@@ -10,7 +10,7 @@ import (
 
 // TestWASMHasNoDecryption builds the WebAssembly module as the Dockerfile
 // does, but keeps the function names, and checks that no decryption code was
-// linked in (D13): nothing that decapsulates ML-KEM-1024, opens an envelope,
+// linked in: nothing that decapsulates ML-KEM-1024, opens an envelope,
 // reads a key file or removes padding.
 //
 // The standard library's FIPS 140-3 self-test still links an ML-KEM-768

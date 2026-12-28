@@ -6,7 +6,6 @@ import (
 	"crypto/mlkem"
 	"encoding/base64"
 	"encoding/json/v2"
-	"strings"
 	"syscall/js"
 	"testing"
 	"time"
@@ -48,7 +47,7 @@ func TestSubmissionFlow(t *testing.T) {
 	if out["receipt"] != base64.StdEncoding.EncodeToString(participant.Receipt(req)) {
 		t.Fatal("the receipt does not match the request")
 	}
-	if again := call(prepareSubmission, roundJSON, "Again."); again["error"] != errNoKey.Error() {
+	if again := call(prepareSubmission, roundJSON, "Again."); again["error"] != fail(errNoKey)["error"] {
 		t.Fatalf("a second submission without holdKey: %v", again)
 	}
 }
@@ -62,7 +61,7 @@ func TestForgetKey(t *testing.T) {
 	if out := call(forgetKey); out["error"] != nil {
 		t.Fatal(out["error"])
 	}
-	if out := call(prepareSubmission, roundJSON, "After leaving."); out["error"] != errNoKey.Error() {
+	if out := call(prepareSubmission, roundJSON, "After leaving."); out["error"] != fail(errNoKey)["error"] {
 		t.Fatalf("a submission after forgetKey: %v", out)
 	}
 }
@@ -102,7 +101,7 @@ func TestRefusals(t *testing.T) {
 	if out := call(holdKey, outsiderKey); out["error"] != nil {
 		t.Fatal(out["error"])
 	}
-	if out := call(checkRound, outsiderRound); out["error"] == nil || !strings.Contains(out["error"].(string), "not in this round's ring") {
+	if out := call(checkRound, outsiderRound); out["error"] != "Your key is not in this round's ring, so you cannot take part in it." {
 		t.Errorf("checkRound for an outsider: %v", out)
 	}
 }

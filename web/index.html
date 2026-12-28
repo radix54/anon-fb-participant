@@ -27,8 +27,8 @@
     <section id="enroll" hidden>
       <h2>Enroll</h2>
       <p>To take part in feedback rounds you need a signing key. Enrolling
-        creates it; you do it once. Rounds created before you enroll do not
-        include you.</p>
+        creates it; you do it once. You can then take part in every round
+        that opens later.</p>
       <button id="enroll-button" type="button">Enroll</button>
     </section>
 
@@ -36,7 +36,7 @@
       <h2>The open round</h2>
       <dl>
         <dt>Closes</dt><dd id="closes-at"></dd>
-        <dt>Participants in the ring</dt><dd id="ring-size"></dd>
+        <dt>Participants in this round</dt><dd id="ring-size"></dd>
         <dt>Round key fingerprint</dt><dd><code id="fingerprint"></code></dd>
       </dl>
       <p class="hint">Compare the fingerprint with the one your Evaluator
@@ -67,8 +67,7 @@
     <section id="leave" hidden>
       <h2>Leave</h2>
       <p>Leaving deletes your signing key: you cannot send feedback until you
-        enroll again, and only rounds created after that include you. You cannot
-        leave while a round is open.</p>
+        enroll again. You cannot leave while a round is open.</p>
       <button id="leave-button" type="button">Leave</button>
     </section>
 

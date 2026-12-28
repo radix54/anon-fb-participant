@@ -3,7 +3,7 @@
 // Command wasm exposes the Participant's cryptography to the page as
 // globalThis.anonfb. The page makes every request; this module only parses,
 // checks, encrypts and signs. Each function returns a plain object; a failure
-// returns {error: message}. It holds no decryption code (D13).
+// returns {error: message}. It holds no decryption code.
 package main
 
 import (
@@ -11,23 +11,22 @@ import (
 	"encoding/hex"
 	"encoding/json/v2"
 	"errors"
+	"strings"
 	"syscall/js"
 
 	"github.com/radix54/anon-fb-participant/internal/participant"
+	protocol "github.com/radix54/anon-fb-protocol"
 )
 
 // errNoKey means no key is held: the last one signed already, or none came.
 var errNoKey = errors.New("participant: no key is loaded, sign in again")
 
-// held is the Participant's key from holdKey until the next signature, or
-// until forgetKey. It
-// lives in this module's memory only, never in the page's storage
-// (enrollment step 6).
+// held is the Participant's key from holdKey until the next signature, or until
+// forgetKey. It lives in this module's memory only, never in the page's storage.
 var held participant.Key
 
 func main() {
 	js.Global().Set("anonfb", js.ValueOf(map[string]any{
-		"version":           "0.1.0",
 		"holdKey":           js.FuncOf(holdKey),
 		"forgetKey":         js.FuncOf(forgetKey),
 		"checkRound":        js.FuncOf(checkRound),
@@ -60,8 +59,8 @@ func forgetKey(js.Value, []js.Value) any {
 }
 
 // checkRound(roundJSON) takes the body of GET /api/rounds/v1/rounds/open and
-// runs client step 1 before the Participant writes: the ring is large enough
-// and holds the held key. It returns {fingerprint, ringSize}: the round key's
+// checks it before the Participant writes: the ring is large enough and holds
+// the held key. It returns {fingerprint, ringSize}: the round key's
 // fingerprint to compare with the one the Evaluator shared, and |R|.
 func checkRound(_ js.Value, args []js.Value) any {
 	r, err := round(args)
@@ -71,12 +70,11 @@ func checkRound(_ js.Value, args []js.Value) any {
 	if _, err := r.Signer(held); err != nil {
 		return fail(err)
 	}
-	return map[string]any{"fingerprint": r.Fingerprint(), "ringSize": r.Ring.Len()}
+	return map[string]any{"fingerprint": protocol.Fingerprint(protocol.PKEHash(r.EvaluatorKey)), "ringSize": r.Ring.Len()}
 }
 
 // prepareSubmission(roundJSON, message) builds the submission with the held
-// key (client steps 1 to 7), then erases the key: another submission needs
-// holdKey again. It returns {request, receipt, receiptHex}: the JSON body to
+// key, then erases the key: another submission needs holdKey again. It returns {request, receipt, receiptHex}: the JSON body to
 // POST without credentials, and the receipt the answer must carry, in base64
 // as in that answer and in hex to show.
 func prepareSubmission(_ js.Value, args []js.Value) any {
@@ -126,7 +124,12 @@ func text(args []js.Value, i int) ([]byte, error) {
 	return []byte(args[i].String()), nil
 }
 
-// fail returns err as the {error} object the page shows.
+// fail returns err as {error}, a sentence for the page to show: without the
+// package name in front, with a capital letter and a full stop.
 func fail(err error) map[string]any {
-	return map[string]any{"error": err.Error()}
+	_, msg, ok := strings.Cut(err.Error(), ": ")
+	if !ok || msg == "" {
+		msg = err.Error()
+	}
+	return map[string]any{"error": strings.ToUpper(msg[:1]) + msg[1:] + "."}
 }

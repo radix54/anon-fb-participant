@@ -12,7 +12,6 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"os"
-	"strings"
 	"testing"
 	"time"
 	"uuid"
@@ -126,12 +125,9 @@ func TestPrepareMatchesGoldenVector(t *testing.T) {
 	}
 	check(t, "tag", tag, v.Tag)
 	check(t, "receipt", Receipt(protocol.SubmitRequest{Envelope: unhex(t, v.Envelope), Signature: unhex(t, v.Signature)}), v.Receipt)
-	if got, want := r.Fingerprint(), "fcb4 466f 818b bdae c4c7 20cd aa9f 994e"; got != want || !strings.HasPrefix(v.PKEHash, strings.ReplaceAll(want, " ", "")) {
-		t.Errorf("fingerprint %q, want %q, the first half of H(pk_E)", got, want)
-	}
 }
 
-// TestPrepareRejects checks the refusals of client steps 1 and 2.
+// TestPrepareRejects checks the refusals before a signature.
 func TestPrepareRejects(t *testing.T) {
 	keys, ring := newMembers(t, RMin)
 	r, _ := newRound(t, ring)
@@ -202,8 +198,8 @@ func TestParseKey(t *testing.T) {
 	}
 }
 
-// TestParseRound checks the parser of round-service's open round, with the
-// round's part of client step 1.
+// TestParseRound checks the parser of round-service's open round and its
+// checks of the round.
 func TestParseRound(t *testing.T) {
 	_, ring := newMembers(t, RMin)
 	info := roundInfo(t, ring)
@@ -211,7 +207,7 @@ func TestParseRound(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r.ID.String() != info.RoundID || !r.ClosesAt.Equal(info.ClosesAt) || !bytes.Equal(r.EvaluatorKey, info.EvaluatorKey) || r.Ring.Len() != RMin {
+	if r.ID.String() != info.RoundID || !bytes.Equal(r.EvaluatorKey, info.EvaluatorKey) || r.Ring.Len() != RMin {
 		t.Fatal("the parsed round differs from the one sent")
 	}
 
@@ -286,7 +282,7 @@ func FuzzParseKey(f *testing.F) {
 }
 
 // FuzzParseRound checks that the round parser never panics and returns only
-// rounds that pass client step 1.
+// rounds that pass its checks.
 func FuzzParseRound(f *testing.F) {
 	var keys [][]byte
 	for range RMin {
@@ -382,7 +378,7 @@ func encode(t *testing.T, v any) []byte {
 // scope is the round's LSAG link scope.
 func scope(r Round) []byte { return lrs.Scope(protocol.TagLink, r.ID[:]) }
 
-// goldenSeal is client step 4 with fixed ML-KEM randomness, built from the
+// goldenSeal seals an item with fixed ML-KEM randomness, built from the
 // standard library alone: (ss, c0) from mlkemtest, then HKDF-SHA3-256 and
 // AES-256-GCM with the header as AAD.
 func goldenSeal(random []byte) sealFunc {

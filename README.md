@@ -4,23 +4,24 @@
 
 Participant web app: signs in, pads, encrypts to pk_E and signs with LSAG in Go WebAssembly, then submits without credentials.
 
-Part of the anonymous feedback system (anon-fb). See the architecture and
-crypto protocol spec for the design; decision numbers (D1-D27) refer to it.
+Part of the anonymous feedback system (anon-fb).
 
 The WebAssembly build exposes only padding, encryption and signing. It contains
-no decryption code (D13). It is served from its own origin, `participant.localhost`.
+no decryption code. It is served from its own origin, `participant.localhost`.
 
 ## How it works
 
 1. Sign-in: the OIDC authorization code flow with PKCE (S256) against
    Keycloak, client `apocm-participant`. The tokens stay in the page's memory.
-2. Login: two authenticated calls (D27), `GET /api/enroll/v1/me/key` and
+   An expired access token is renewed with the refresh token.
+2. Login: two authenticated calls, always both, `GET /api/enroll/v1/me/key` and
    `GET /api/rounds/v1/rounds/open`. Without a key the page offers
    `POST /api/enroll/v1/me`. With a key and no open round it offers to leave:
    `DELETE /api/enroll/v1/me` deletes the key pair, and the module forgets its
-   copy. Both are refused while a round is open (D5).
+   copy. Both are refused while a round is open.
+   Whoever is enrolled when a round opens is in its ring.
 3. Before the Participant writes, the module checks the round: the ring has at
-   least R_MIN = 10 members, compiled in (client step 1), and holds the
+   least R_MIN = 10 members, compiled in, and holds the
    Participant's key. The page shows the ring size, the closing time and the
    round key's fingerprint, to compare with the one the Evaluator shared.
 4. The module pads the message, seals it to pk_E, signs the envelope with LSAG
@@ -30,7 +31,9 @@ no decryption code (D13). It is served from its own origin, `participant.localho
    the answer with the one the module computed, and shows it. The receipt says
    the item is stored, not that it is valid: signatures are checked when the
    round closes. If the round is published, anyone can find the receipt in the
-   public database, at `https://viewer.localhost`.
+   public database, at `https://viewer.localhost`. If the server fails or
+   cannot be reached, the page keeps the signed item and offers to send it
+   again. The server stores one item once, so sending it twice does no harm.
 
 ## WebAssembly API
 
@@ -41,7 +44,7 @@ exactly as the services sent them. A failure returns `{error}`.
 | --- | --- |
 | `holdKey(keyJSON)` | `{}`. Keeps the key from the enrollment answer in the module |
 | `forgetKey()` | `{}`. Erases the held key, after the Participant left |
-| `checkRound(roundJSON)` | `{fingerprint, ringSize}`: client step 1, before writing |
+| `checkRound(roundJSON)` | `{fingerprint, ringSize}`: the checks before writing |
 | `prepareSubmission(roundJSON, message)` | `{request, receipt, receiptHex}`: the body to post and the receipt to expect |
 
 The key lives in the module's memory only, never in the page's storage. A
@@ -62,10 +65,11 @@ cannot be called from the page.
 
 | Path | Contents |
 | --- | --- |
-| `internal/participant` | Parsing the key and the round, client steps 1 to 7, the receipt |
+| `internal/participant` | Parsing and checking the key and the round, the submission, the receipt |
 | `cmd/wasm` | The `globalThis.anonfb` bindings, tested in Node.js |
 | `web/` | The page: `index.html`, `app.js`, `oidc.js` (sign-in), `style.css` |
-| `wasm_test.go` | The D13 check above |
+| `test/` | Tests of `oidc.js` in Node.js, run by `page_test.go` |
+| `wasm_test.go` | The check for decryption code above |
 | `internal/participant/testdata/golden-v1.json` | anon-fb-protocol's golden vector, which the build must reproduce byte for byte |
 
 The Dockerfile builds `app.wasm`, adds Go's `wasm_exec.js` and serves both with
