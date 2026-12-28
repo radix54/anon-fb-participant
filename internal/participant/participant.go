@@ -54,7 +54,8 @@ func ParseKey(body []byte) (Key, error) {
 	return Key{PublicKey: r.PublicKey, SecretKey: r.SecretKey}, nil
 }
 
-// Erase overwrites the secret key and forgets it. Go may have copied the bytes before, so this is best effort.
+// Erase overwrites the secret key and forgets it. Go may have copied the bytes
+// before, so this is best effort.
 func (k *Key) Erase() {
 	clear(k.SecretKey)
 	k.SecretKey = nil
@@ -107,8 +108,9 @@ func (r Round) Signer(k Key) (int, error) {
 	return i, nil
 }
 
-// Prepare builds the submission of message m to round r with key k. It checks the key and the message, pads, encrypts to pk_E
-// under the round's header and signs over the ring in the round's link scope.
+// Prepare builds the submission of message m to round r with key k. It checks
+// the key and the message, pads, encrypts to pk_E under the round's header and
+// signs over the ring in the round's link scope.
 func Prepare(r Round, k Key, m []byte) (protocol.SubmitRequest, error) {
 	return prepare(r, k, m, kem.Seal)
 }

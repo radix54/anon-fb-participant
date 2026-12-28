@@ -74,9 +74,10 @@ func checkRound(_ js.Value, args []js.Value) any {
 }
 
 // prepareSubmission(roundJSON, message) builds the submission with the held
-// key, then erases the key: another submission needs holdKey again. It returns {request, receipt, receiptHex}: the JSON body to
-// POST without credentials, and the receipt the answer must carry, in base64
-// as in that answer and in hex to show.
+// key, then erases the key: another submission needs holdKey again. It returns
+// {request, receipt, receiptHex}: the JSON body to POST without credentials,
+// and the receipt the answer must carry, in base64 as in that answer and in hex
+// to show.
 func prepareSubmission(_ js.Value, args []js.Value) any {
 	if held.SecretKey == nil {
 		return fail(errNoKey)
